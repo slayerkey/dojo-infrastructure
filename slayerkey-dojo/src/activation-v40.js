@@ -55,7 +55,7 @@ export const V40_COMMANDS = Object.freeze([
   },
   {
     name: "weekly-digest-setup",
-    description: "Post the Dojo Weekly Digest here once per week",
+    description: "Show how to run the Dojo Weekly Digest manually",
     type: 1,
   },
   {
@@ -200,42 +200,7 @@ export async function handleV40Interaction(request, env, ctx) {
 
   if (command === "weekly-digest-setup") {
     if (!isOwner(userId, env)) return ephemeralMessage("Only the Dojo owner can configure the Weekly Digest.");
-
-    const existing = await stub.getWeeklyDigestConfig().catch(() => null);
-    const legacy = await stub.getActivityConfig?.().catch(() => null);
-    const now = new Date();
-    const current = phoenixScheduleParts(now);
-
-    const weekday = Number.isInteger(Number(existing?.weekday))
-      ? Number(existing.weekday)
-      : Number.isInteger(Number(legacy?.weekday))
-        ? Number(legacy.weekday)
-        : current.weekday;
-    const hour = Number.isInteger(Number(existing?.hour))
-      ? Number(existing.hour)
-      : Number.isInteger(Number(legacy?.hour))
-        ? Number(legacy.hour)
-        : current.hour;
-    const minute = Number.isInteger(Number(existing?.minute))
-      ? Number(existing.minute)
-      : Number.isInteger(Number(legacy?.minute))
-        ? Number(legacy.minute)
-        : current.minute;
-
-    await stub.setWeeklyDigestConfig({
-      enabled: true,
-      channel_id: String(interaction.channel_id || ""),
-      weekday,
-      hour,
-      minute,
-      configured_at: now.toISOString(),
-      configured_by: userId,
-    });
-    await stub.disableLegacyActivityReport().catch(() => {});
-
-    return ephemeralMessage(
-      `Weekly Digest is set for <#${interaction.channel_id}> every **${weekdayName(weekday)} at ${formatClock(hour, minute)} Arizona time**. Run **/weekly-digest** anytime to post the current scan manually.`,
-    );
+    return ephemeralMessage("Automatic Weekly Digests are disabled. Run **/weekly-digest** only when you want a report.");
   }
 
   if (command === "weekly-digest") {
@@ -779,32 +744,9 @@ export async function releaseWeeklyDigestDate(gateway, dateKey) {
   return true;
 }
 
-export async function runWeeklyDigestScheduler(env, stub) {
-  if (!stub || !env.DISCORD_BOT_TOKEN || !env.DISCORD_GUILD_ID) return;
-  const config = await stub.getWeeklyDigestConfig().catch(() => null);
-  if (!config?.enabled || !config?.channel_id) return;
-
-  const now = new Date();
-  const local = phoenixScheduleParts(now);
-  if (
-    Number(config.weekday) !== local.weekday ||
-    Number(config.hour) !== local.hour ||
-    Number(config.minute) !== local.minute
-  ) return;
-
-  const today = phoenixDateKey(now);
-  const claimed = await stub.claimWeeklyDigestDate(today).catch(() => false);
-  if (!claimed) return;
-
-  try {
-    // The member scan and previous-7-day activity read happen right now,
-    // at the scheduled weekly send time.
-    await postWeeklyDigest(env, stub, String(config.channel_id), { manual: false });
-  } catch (error) {
-    await stub.releaseWeeklyDigestDate(today).catch(() => {});
-    console.error("Weekly Digest failed:", error);
-    throw error;
-  }
+export async function runWeeklyDigestScheduler() {
+  // Manual-only: old stored configurations cannot trigger a Discord post.
+  return { skipped: "automatic_community_posts_disabled" };
 }
 
 export async function getActivationV40Snapshot(gateway) {

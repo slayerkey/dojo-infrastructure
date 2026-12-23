@@ -11,6 +11,13 @@ export default {
         version: "v45",
         scheduled: false,
       };
+      body.discord.automatic_community_posts = {
+        mode: "manual_only",
+        weekly_digest: false,
+        legacy_activity_report: false,
+        public_welcome: false,
+        coaching_reminders: false,
+      };
       return Response.json(body, { status: response.status });
     } catch {
       return response;

@@ -1,7 +1,6 @@
 import legacy, { DiscordGateway as DiscordGatewayV42 } from "./index-v42.js";
 import {
   claimDojoWelcome,
-  greetNewDojoMember,
   releaseDojoWelcome,
 } from "./dojowelcome-v43.js";
 import {
@@ -17,7 +16,7 @@ export default {
       const body = await response.clone().json();
       body.discord = body.discord || {};
       body.discord.roadmap = { ...(body.discord.roadmap || {}), version: "v43", leaderboard: true, owner_bound_controls: true };
-      body.discord.welcome = { version: "v43", gateway_event: "GUILD_MEMBER_ADD", destination: "general", action: "start-here /roadmap" };
+      body.discord.welcome = { version: "v43", enabled: false, destination: null };
       return Response.json(body, { status: response.status });
     } catch {
       return response;
@@ -30,23 +29,7 @@ export default {
 };
 
 export class DiscordGateway extends DiscordGatewayV42 {
-  async handleGatewayMessage(raw) {
-    let payload = null;
-    try {
-      payload = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
-    } catch {}
-    if (payload?.op === 0 && payload?.t === "GUILD_MEMBER_ADD" &&
-        String(payload?.d?.guild_id || "") === String(this.env.DISCORD_GUILD_ID || "") &&
-        payload?.d?.user?.id && !payload.d.user.bot) {
-      try {
-        await greetNewDojoMember(this, payload.d);
-      } catch (error) {
-        console.error("New member greeting failed (does not block Discord):", error);
-      }
-    }
-    return super.handleGatewayMessage(raw);
-  }
-
+  // Membership and gateway behavior are inherited; do not greet in public chat.
   async claimDojoWelcome(key) { return claimDojoWelcome(this, key); }
   async releaseDojoWelcome(key) { return releaseDojoWelcome(this, key); }
   async getRoadmapLeaderboardCache() { return getRoadmapLeaderboardCache(this); }

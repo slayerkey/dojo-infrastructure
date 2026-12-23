@@ -10,7 +10,7 @@ const LOW_ACTIVITY_THRESHOLD = 5;
 const ACTIVITY_COMMANDS = [
   {
     name: "activitysetup",
-    description: "Post the weekly Dojo inactivity report in this channel at this time",
+    description: "Show how to run the Dojo activity report manually",
     type: 1,
   },
   {
@@ -55,19 +55,7 @@ export default {
       if (!stub) return ephemeralMessage("Activity tracking storage is unavailable.");
 
       if (command === "activitysetup") {
-        const now = new Date();
-        const schedule = phoenixScheduleParts(now);
-        await stub.setActivityConfig({
-          enabled: true,
-          channel_id: String(interaction.channel_id || ""),
-          weekday: schedule.weekday,
-          hour: schedule.hour,
-          minute: schedule.minute,
-          configured_at: now.toISOString(),
-        });
-        return ephemeralMessage(
-          `Weekly Dojo activity reports are set for this channel every **${schedule.weekday_name} at ${formatClock(schedule.hour, schedule.minute)} Arizona time**. Run **/activitycheck** anytime for a report right now.`,
-        );
+        return ephemeralMessage("Automatic activity reports are disabled. Run **/activitycheck** only when you want a report.");
       }
 
       ctx.waitUntil(
@@ -92,6 +80,7 @@ export default {
         body.discord = body.discord || {};
         body.discord.activity_check = {
           version: "v26",
+          scheduled: false,
           scope: "members with the Dojo role only",
           message_content_stored: false,
           thresholds: { inactive: 0, low_activity: "1-4" },
@@ -215,40 +204,20 @@ export class DiscordGateway extends DiscordGatewayV25 {
 }
 
 async function runActivityScheduler(env) {
+  // Manual-only reports: keep command registration and bounded activity retention.
+  // Never send a channel message from this scheduled path, even if old storage
+  // or a legacy schedule initializer still has enabled:true.
   const stub = env.DISCORD_GATEWAY?.getByName("dojo-main");
   if (!stub || !env.DISCORD_BOT_TOKEN || !env.DISCORD_APP_ID || !env.DISCORD_GUILD_ID) return;
-
   const now = new Date();
-  const local = phoenixScheduleParts(now);
   const today = phoenixDateKey(now);
-
-  const config = await stub.getActivityConfig().catch(() => null);
-  if (!config?.enabled || !config.channel_id) return;
-
   const commandClaimed = await stub.claimActivityCommandDay(today).catch(() => false);
-  if (commandClaimed) {
-    await ensureActivityCommands(env).catch((error) => {
-      console.error("Activity command registration failed:", error);
-    });
-  }
-  if (
-    Number(config.weekday) !== local.weekday ||
-    Number(config.hour) !== local.hour ||
-    Number(config.minute) !== local.minute
-  ) return;
-
-  const claimed = await stub.claimActivityReportDate(today).catch(() => false);
-  if (!claimed) return;
-
-  try {
-    await postActivityReport(env, String(config.channel_id), { manual: false });
-    const cutoff = phoenixDateKey(new Date(now.getTime() - 35 * 86400000));
-    await stub.cleanupOldActivity(cutoff).catch(() => {});
-  } catch (error) {
-    await stub.releaseActivityReportDate(today).catch(() => {});
-    console.error("Weekly activity report failed:", error);
-    throw error;
-  }
+  if (!commandClaimed) return;
+  await ensureActivityCommands(env).catch((error) => {
+    console.error("Activity command registration failed:", error);
+  });
+  const cutoff = phoenixDateKey(new Date(now.getTime() - 35 * 86400000));
+  await stub.cleanupOldActivity(cutoff).catch(() => {});
 }
 
 async function ensureActivityCommands(env) {
